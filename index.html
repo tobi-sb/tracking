@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tracking Leads</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .category {
+            margin: 30px 0;
+        }
+        .category-title {
+            font-size: 20px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #333;
+        }
+        .stat {
+            margin: 15px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .stat-label {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .stat-value {
+            font-size: 24px;
+            color: #333;
+        }
+        .loading {
+            color: #666;
+        }
+        .error {
+            color: red;
+        }
+        .refresh-button {
+            margin: 20px 0;
+            padding: 10px 20px;
+            font-size: 16px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .refresh-button:hover {
+            background-color: #45a049;
+        }
+        .refresh-button:active {
+            background-color: #3d8b40;
+        }
+    </style>
+</head>
+<body>
+    <h1>Tracking Leads</h1>
+    <button class="refresh-button" onclick="loadStats()">Rafraîchir</button>
+    <div id="stats"></div>
+
+    <script>
+        // Configuration Supabase
+        const SUPABASE_URL = 'https://ngrkpcdhizheeruitzmf.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5ncmtwY2RoaXpoZWVydWl0em1mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDk3Nzk5NjMsImV4cCI6MjA2NTM1NTk2M30.PbDscOck-RLbxddxQNhheC6CaGdMEdMwVNOprs0N7H0';
+
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        // Organisation des statuts par catégories dans l'ordre spécifié
+        const categories = [
+            {
+                title: 'Phase 1 Scraping',
+                statuses: [
+                    'just_scraped',
+                    'z.scraped_and_filter',
+                    'za.picture_scrap_done'
+                ]
+            },
+            {
+                title: 'Phase 2 Creation',
+                statuses: [
+                    'aa_website_created',
+                    'aa_to_be_call',
+                    'zb.ready'
+                ]
+            },
+            {
+                title: 'Other filter',
+                statuses: [
+                    'aa.failed',
+                    'no_picture',
+                    'no_phone_number',
+                    'to-be-remake',
+                    'sms_sent',
+                    'ai_picture_analyzed'
+                ]
+            }
+        ];
+
+        // Liste plate de tous les statuts pour les requêtes
+        const allStatuses = categories.flatMap(cat => cat.statuses);
+
+        // Créer les éléments HTML pour chaque catégorie et statut
+        function createStatsElements() {
+            const statsContainer = document.getElementById('stats');
+            
+            categories.forEach(category => {
+                // Créer la section de catégorie
+                const categoryDiv = document.createElement('div');
+                categoryDiv.className = 'category';
+                
+                const categoryTitle = document.createElement('div');
+                categoryTitle.className = 'category-title';
+                categoryTitle.textContent = category.title;
+                categoryDiv.appendChild(categoryTitle);
+                
+                // Créer les statuts pour cette catégorie
+                category.statuses.forEach(status => {
+                    const statDiv = document.createElement('div');
+                    statDiv.className = 'stat';
+                    statDiv.innerHTML = `
+                        <div class="stat-label">${status}</div>
+                        <div class="stat-value loading" id="${status.replace(/[^a-zA-Z0-9]/g, '-')}-count">Chargement...</div>
+                    `;
+                    categoryDiv.appendChild(statDiv);
+                });
+                
+                statsContainer.appendChild(categoryDiv);
+            });
+        }
+
+        async function loadStats() {
+            try {
+                // Charger tous les comptages en parallèle
+                const promises = allStatuses.map(async (status) => {
+                    const { count, error } = await supabase
+                        .from('google_business_data')
+                        .select('*', { count: 'exact', head: true })
+                        .eq('todo_status', status);
+                    
+                    if (error) throw error;
+                    return { status, count: count || 0 };
+                });
+
+                const results = await Promise.all(promises);
+
+                // Afficher les résultats
+                results.forEach(({ status, count }) => {
+                    const elementId = status.replace(/[^a-zA-Z0-9]/g, '-') + '-count';
+                    const element = document.getElementById(elementId);
+                    if (element) {
+                        element.textContent = count;
+                        element.className = 'stat-value';
+                    }
+                });
+
+            } catch (error) {
+                console.error('Erreur:', error);
+                allStatuses.forEach(status => {
+                    const elementId = status.replace(/[^a-zA-Z0-9]/g, '-') + '-count';
+                    const element = document.getElementById(elementId);
+                    if (element) {
+                        element.textContent = 'Erreur';
+                        element.className = 'stat-value error';
+                    }
+                });
+            }
+        }
+
+        // Initialiser la page
+        createStatsElements();
+        loadStats();
+    </script>
+</body>
+</html>
+
